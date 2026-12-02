@@ -5,7 +5,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "bash scripts/test-auth-integration.sh"
+    "test": "node --test tests/ci.test.js && bash scripts/test-auth-integration.sh"
   },
   "dependencies": {
     "better-sqlite3": "^11.7.0",
