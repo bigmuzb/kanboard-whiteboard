@@ -48,6 +48,8 @@
         <div id="project-tabs" class="flex gap-2 flex-wrap"></div>
         <div class="h-5 w-px bg-kw-border/50 hidden sm:block"></div>
         <div id="filter-bar" class="flex gap-1.5 items-center flex-wrap"></div>
+        <a id="admin-link" href="/admin" hidden class="text-sm text-kw-muted hover:text-kw-text">Admin</a>
+        <form method="post" action="/auth/logout"><button type="submit" class="text-sm text-kw-muted hover:text-kw-text">Log out</button></form>
         <button id="theme-toggle" onclick="toggleTheme()" class="text-kw-dim hover:text-kw-muted transition-colors p-1.5 rounded" title="Toggle light/dark mode">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
         </button>

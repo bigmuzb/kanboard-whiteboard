@@ -70,6 +70,7 @@ async function loadProjects() {
       console.warn('Could not load auth user', e);
     }
   }
+  document.getElementById('admin-link').hidden = state.authUser?.role !== 'admin';
 
   const projects = await api('getAllProjects');
   // projects is an array of project objects

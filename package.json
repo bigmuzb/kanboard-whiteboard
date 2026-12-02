@@ -4,15 +4,19 @@
   "description": "Kanban whiteboard frontend with magic-link auth and Kanboard API proxy",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test tests/ci.test.js && bash scripts/test-auth-integration.sh"
   },
   "dependencies": {
     "better-sqlite3": "^11.7.0",
     "cookie": "^1.0.2",
-    "uuid": "^11.1.0"
+    "uuid": "^11.1.1"
   },
   "engines": {
     "node": ">=22"
   },
-  "private": true
+  "private": true,
+  "devDependencies": {
+    "playwright": "^1.56.1"
+  }
 }

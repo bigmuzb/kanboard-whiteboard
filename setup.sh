@@ -34,8 +34,7 @@ PORT=${PORT}
 EOF
 
 echo ""
-echo "Generated .env:"
-cat .env
+echo "Configuration saved to .env (credentials are not printed)."
 echo ""
 
 # Build and start
@@ -55,31 +54,6 @@ for i in $(seq 1 30); do
   sleep 1
 done
 
-# Create initial admin user and magic link using the SQLite DB inside the container
-echo ""
-echo "Creating initial admin magic link..."
-MAGIC_LINK=$(docker compose exec -T ca-board node -e "
-  const auth = require('./auth');
-  auth.init();
-  const users = auth.getUsers();
-  const admin = users.find(u => u.role === 'admin') || users[0];
-  if (!admin) { console.error('No users found'); process.exit(1); }
-  const link = auth.createMagicLink(admin.id, 'setup-link', 0);
-  console.log(link.token);
-")
-
-if [ -n "$MAGIC_LINK" ]; then
-  echo ""
-  echo "============================================="
-  echo "  Setup complete!"
-  echo ""
-  echo "  Board:  http://localhost:${PORT}"
-  echo "  Admin login link:"
-  echo "  http://localhost:${PORT}/auth/login?token=${MAGIC_LINK}"
-  echo ""
-  echo "  Save this link — it won't be shown again."
-  echo "============================================="
-else
-  echo "Warning: Could not generate magic link. Check 'docker compose logs ca-board'."
-  echo "Board should still be available at http://localhost:${PORT}"
-fi
+echo "Setup complete: open http://localhost:${PORT}/login and use your Kanboard username and password."
+echo "For the default Kanboard Docker install, change the Kanboard admin password before exposing either service."
+echo "Optional magic links can be generated later in the whiteboard Admin panel."
