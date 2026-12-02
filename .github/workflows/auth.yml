@@ -1,0 +1,19 @@
+name: Auth integration
+on:
+  push:
+    branches: [master, 'fix/**']
+  pull_request:
+    branches: [master]
+jobs:
+  auth:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm test

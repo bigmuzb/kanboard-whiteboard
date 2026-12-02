@@ -6,6 +6,8 @@ const https = require('https');
 const fs = require('fs');
 const path = require('path');
 const auth = require('./auth');
+const kanboardLogin = require('./kanboard-login');
+const apiGuard = require('./api-guard');
 
 // ===== Configuration =====
 const PORT = process.env.PORT || 3000;
@@ -75,9 +77,23 @@ function injectAnalytics(html) {
 
 // ===== Init =====
 auth.init();
+// Bounded in-memory throttle: five failures per IP/account per 15 minutes.
+const loginFailures = new Map();
+function originAllowed(req) {
+  const source = req.headers.origin || req.headers.referer;
+  if (!source) return false;
+  try {
+    const origin = new URL(source);
+    return origin.host === req.headers.host &&
+      origin.protocol === (req.socket.encrypted || req.headers['x-forwarded-proto'] === 'https' ? 'https:' : 'http:');
+  } catch { return false; }
+}
+function secureRequest(req) {
+  return !!req.socket.encrypted || req.headers['x-forwarded-proto'] === 'https';
+}
 
 // ===== Server =====
-const server = http.createServer((req, res) => {
+const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
   const pathname = url.pathname;
 
@@ -97,6 +113,10 @@ const server = http.createServer((req, res) => {
   // Magic link login
   if (pathname === '/auth/login' && req.method === 'GET') {
     return handleMagicLogin(req, res, url);
+  }
+
+  if (pathname === '/auth/password' && req.method === 'POST' && !DEMO_MODE) {
+    return handlePasswordLogin(req, res);
   }
 
   // Public demo login. Only enabled when DEMO_MODE=true.
@@ -159,12 +179,13 @@ const server = http.createServer((req, res) => {
   }
 
   // Login page. Public demo mode should not ask visitors for magic links.
-  if (pathname === '/login') {
+  if (pathname === '/login' && req.method === 'GET') {
     if (DEMO_MODE) {
       res.writeHead(302, { Location: '/demo-login' });
       res.end();
       return;
     }
+    res.setHeader('Cache-Control', 'no-store');
     return serveFile(res, 'login.html');
   }
 
@@ -188,8 +209,21 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  // A Kanboard-disabled account cannot retain a legacy session or magic link.
+  try {
+    const native = await kanboardLogin.lookupUser(session.kanboard_user_id);
+    if (!native) {
+      auth.revokeSession(session.id);
+      return json(res, { error: 'Unauthorized' }, 401);
+    }
+    if (native.role !== 'app-admin') session.role = 'user';
+  } catch {
+    return json(res, { error: 'Kanboard authentication unavailable' }, 503);
+  }
+
   // User info endpoint
   if (pathname === '/auth/me') {
+    res.setHeader('Cache-Control', 'no-store');
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({
       kanboard_user_id: session.kanboard_user_id,
@@ -201,11 +235,12 @@ const server = http.createServer((req, res) => {
   }
 
   // Logout
-  if (pathname === '/auth/logout') {
+  if (pathname === '/auth/logout' && req.method === 'POST') {
+    if (!originAllowed(req)) return json(res, { error: 'Forbidden' }, 403);
     auth.revokeSession(session.id);
     auth.logActivity(session.user_id, 'logout', null);
     res.writeHead(302, {
-      'Set-Cookie': auth.clearSessionCookie(),
+      'Set-Cookie': auth.clearSessionCookie(secureRequest(req)),
       Location: '/login',
     });
     res.end();
@@ -214,7 +249,7 @@ const server = http.createServer((req, res) => {
 
   // Kanboard API proxy
   if (pathname === '/api' && req.method === 'POST') {
-    return handleApiProxy(req, res);
+    return handleApiProxy(req, res, session);
   }
 
   // User preferences
@@ -262,7 +297,60 @@ const server = http.createServer((req, res) => {
 });
 
 // ===== Magic Link Login =====
-function handleMagicLogin(req, res, url) {
+function loginError(res, message, status) {
+  res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(`<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Sign in</title><body style="font-family:sans-serif;max-width:30rem;margin:5rem auto;padding:1rem"><h1>Sign in</h1><p role="alert">${message}</p><a href="/login">Try again</a></body></html>`);
+}
+async function handlePasswordLogin(req, res) {
+  if (!originAllowed(req)) return json(res, { error: 'Forbidden' }, 403);
+  if (!/^application\/x-www-form-urlencoded(?:;|$)/i.test(req.headers['content-type'] || '')) {
+    return json(res, { error: 'Invalid form' }, 400);
+  }
+  let body = '';
+  let oversized = false;
+  req.on('data', chunk => {
+    if (!oversized) body += chunk;
+    if (body.length > 4096) { oversized = true; body = ''; }
+  });
+  req.on('end', async () => {
+    if (oversized || Buffer.byteLength(body) > 4096) return json(res, { error: 'Form too large' }, 413);
+    const fields = new URLSearchParams(body);
+    const keys = [...fields.keys()];
+    if (keys.some(key => !['username', 'password', 'remember'].includes(key)) ||
+        keys.some(key => fields.getAll(key).length !== 1)) return json(res, { error: 'Invalid form' }, 400);
+    const username = fields.get('username');
+    const password = fields.get('password');
+    const remember = fields.get('remember') === 'on';
+    if (!username || !password || username.length > 128 || password.length > 1024 ||
+        (fields.has('remember') && fields.get('remember') !== 'on')) return json(res, { error: 'Invalid form' }, 400);
+    const key = `${req.socket.remoteAddress}:${username.toLowerCase()}`;
+    const now = Date.now();
+    for (const [candidate, entry] of loginFailures) if (entry.until < now) loginFailures.delete(candidate);
+    if (loginFailures.size > 1000) loginFailures.delete(loginFailures.keys().next().value);
+    const previous = loginFailures.get(key);
+    if (previous?.count >= 5 && previous.until > now) return loginError(res, 'Too many attempts. Try again later.', 429);
+    try {
+      const user = await kanboardLogin.authenticate(username, password);
+      if (!user) {
+        loginFailures.set(key, { count: (previous?.count || 0) + 1, until: now + 15 * 60 * 1000 });
+        return loginError(res, 'Invalid credentials or account unavailable.', 401);
+      }
+      loginFailures.delete(key);
+      const days = remember ? 30 : 1;
+      const session = auth.createSession(user.id, req.headers['user-agent'], days, user.nativeRole);
+      res.writeHead(302, {
+        'Cache-Control': 'no-store',
+        'Set-Cookie': auth.sessionCookie(session.token, remember ? 30 : 0, secureRequest(req)),
+        Location: '/',
+      });
+      res.end();
+    } catch {
+      loginError(res, 'Kanboard authentication unavailable.', 503);
+    }
+  });
+}
+
+async function handleMagicLogin(req, res, url) {
   const token = url.searchParams.get('token');
   if (!token) {
     res.writeHead(400, { 'Content-Type': 'text/html' });
@@ -277,17 +365,25 @@ function handleMagicLogin(req, res, url) {
     return;
   }
 
+  let native;
+  try {
+    native = await kanboardLogin.lookupUser(link.kanboard_user_id);
+  } catch {
+    return json(res, { error: 'Kanboard authentication unavailable' }, 503);
+  }
+  if (!native) return json(res, { error: 'Link expired or account unavailable' }, 401);
+
   // Consume the magic link
   auth.consumeMagicLink(token);
 
   // Create a session
-  const session = auth.createSession(link.user_id, req.headers['user-agent']);
+  const session = auth.createSession(link.user_id, req.headers['user-agent'], 30, native.role);
 
   auth.logActivity(link.user_id, 'magic_link_login', `Link: ${link.label || 'unnamed'}`);
 
   // Set session cookie and redirect to board
   res.writeHead(302, {
-    'Set-Cookie': auth.sessionCookie(session.token),
+    'Set-Cookie': auth.sessionCookie(session.token, 30, secureRequest(req)),
     Location: '/',
   });
   res.end();
@@ -312,7 +408,7 @@ function handleDemoLogin(req, res) {
   auth.logActivity(demoUser.id, 'demo_login', 'Public demo login');
 
   res.writeHead(302, {
-    'Set-Cookie': auth.sessionCookie(session.token, 1),
+    'Set-Cookie': auth.sessionCookie(session.token, 1, secureRequest(req)),
     Location: '/',
   });
   res.end();
@@ -405,59 +501,48 @@ function handleAdmin(req, res, url, pathname, session) {
 }
 
 // ===== Kanboard API Proxy =====
-function handleApiProxy(req, res) {
+async function appRpc(method, params = {}) {
+  if (!KANBOARD_KEY) throw new Error('Kanboard API token not configured');
+  const response = await fetch(KANBOARD_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Basic ${Buffer.from(`${KANBOARD_USER}:${KANBOARD_KEY}`).toString('base64')}`,
+    },
+    body: JSON.stringify({ jsonrpc: '2.0', method, id: 1, params }),
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!response.ok) throw new Error('Kanboard unavailable');
+  const result = await response.json();
+  if (result.error) throw new Error('Kanboard API error');
+  return result.result;
+}
+
+function handleApiProxy(req, res, session) {
+  if (!originAllowed(req)) return json(res, { error: 'Forbidden' }, 403);
+  if (req.headers['content-type']?.split(';')[0] !== 'application/json') return json(res, { error: 'Invalid JSON' }, 400);
   let body = '';
-  req.on('data', chunk => (body += chunk));
-  req.on('end', () => {
-    if (DEMO_MODE) {
-      try {
-        const payload = JSON.parse(body || '{}');
-        const method = payload && payload.method;
-        if (!DEMO_ALLOWED_API_METHODS.has(method)) {
-          res.writeHead(403, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: { message: 'API method not available in public demo mode' } }));
-          return;
-        }
-      } catch {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: { message: 'Invalid JSON' } }));
-        return;
-      }
+  let oversized = false;
+  req.on('data', chunk => {
+    if (!oversized) body += chunk;
+    if (body.length > 65536) { oversized = true; body = ''; }
+  });
+  req.on('end', async () => {
+    if (oversized) return json(res, { error: 'Request too large' }, 413);
+    let payload;
+    try { payload = JSON.parse(body); } catch { return json(res, { error: 'Invalid JSON' }, 400); }
+    if (DEMO_MODE && !DEMO_ALLOWED_API_METHODS.has(payload?.method)) {
+      return json(res, { error: { message: 'API method not available in public demo mode' } }, 403);
     }
-
-    const url = new URL(KANBOARD_URL);
-    const isHttps = url.protocol === 'https:';
-    const transport = isHttps ? https : http;
-    const authHeader = Buffer.from(`${KANBOARD_USER}:${KANBOARD_KEY}`).toString('base64');
-
-    const options = {
-      hostname: url.hostname,
-      port: url.port || (isHttps ? 443 : 80),
-      path: url.pathname,
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Basic ${authHeader}`,
-        'Content-Length': Buffer.byteLength(body),
-      },
-    };
-
-    const proxy = transport.request(options, proxyRes => {
-      let data = '';
-      proxyRes.on('data', chunk => (data += chunk));
-      proxyRes.on('end', () => {
-        res.writeHead(proxyRes.statusCode, { 'Content-Type': 'application/json' });
-        res.end(data);
-      });
-    });
-
-    proxy.on('error', err => {
-      res.writeHead(502, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: { message: 'Proxy error: ' + err.message } }));
-    });
-
-    proxy.write(body);
-    proxy.end();
+    try {
+      const authorized = await apiGuard.authorize(payload, session, appRpc);
+      if (!authorized) return json(res, { error: { message: 'Operation not allowed' } }, 403);
+      const result = await appRpc(authorized.method, authorized.params);
+      const filtered = apiGuard.filterResult(authorized.method, { jsonrpc: '2.0', result, id: authorized.id }, session);
+      json(res, filtered);
+    } catch {
+      json(res, { error: { message: 'Kanboard unavailable' } }, 502);
+    }
   });
 }
 
