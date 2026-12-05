@@ -113,8 +113,14 @@ function validateMagicLink(token) {
   return link || null;
 }
 
+// Atomically claim a still-valid link. Exactly one caller observes true, so
+// concurrent requests for the same token cannot each create a session.
 function consumeMagicLink(token) {
-  db.prepare('UPDATE magic_links SET used_at = datetime(\'now\') WHERE token = ?').run(token);
+  const result = db.prepare(`
+    UPDATE magic_links SET used_at = datetime('now')
+    WHERE token = ? AND used_at IS NULL AND datetime(expires_at) > datetime('now')
+  `).run(token);
+  return result.changes === 1;
 }
 
 function revokeMagicLink(linkId) {

@@ -31,8 +31,11 @@ async function waitUntilReady() {
 }
 before(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kw-login-test-'));
-  for (const file of ['server.js', 'auth.js', 'kanboard-login.js', 'api-guard.js', 'login.html', 'index.html', 'app.js', 'admin.html', 'style.css', 'sw.js', 'logo.png']) fs.copyFileSync(file === 'auth.js' && process.env.TEST_AUTH_SOURCE ? process.env.TEST_AUTH_SOURCE : path.join(root, file), path.join(dir, file));
+  for (const file of ['server.js', 'auth.js', 'kanboard-login.js', 'api-guard.js', 'login.html', 'index.html', 'app.js', 'admin.html', 'style.css', 'sw.js', 'logo.png', 'icon-192.png']) fs.copyFileSync(file === 'auth.js' && process.env.TEST_AUTH_SOURCE ? process.env.TEST_AUTH_SOURCE : path.join(root, file), path.join(dir, file));
   fs.symlinkSync(path.join(root, 'node_modules'), path.join(dir, 'node_modules'), 'dir');
+  // Synthetic private files that a deployment directory may contain.
+  fs.writeFileSync(path.join(dir, '.env'), 'FIXTURE_ONLY=synthetic\n');
+  fs.writeFileSync(path.join(dir, 'package.json'), '{"name":"fixture-only"}\n');
   const listener = net.createServer();
   await new Promise(resolve => listener.listen(0, '127.0.0.1', resolve));
   const port = listener.address().port;
@@ -221,6 +224,13 @@ test('Kanboard outage fails closed for login and existing sessions', async () =>
     const response = await fetch(offlineBase + '/auth/password', { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: offlineBase }, body });
     assert.equal(response.status, 503);
     assert.equal((await fetch(offlineBase + '/auth/me', { headers: { Cookie: cookie(good) } })).status, 503);
+    assert.equal((await fetch(offlineBase + '/allowed-projects', { headers: { Cookie: cookie(good) } })).status, 503);
+    // Admission accounting is independent of the backend: six concurrent
+    // attempts admit exactly five, and unverifiable attempts keep their slot.
+    const attempt = () => fetch(offlineBase + '/auth/password', { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: offlineBase }, body: new URLSearchParams({ username: 'offline-nonexistent-fixture', password: 'invalid-synthetic-password' }) }).then(r => r.status);
+    const statuses = (await Promise.all(Array.from({ length: 6 }, attempt))).sort();
+    assert.deepEqual(statuses, [429, 503, 503, 503, 503, 503]);
+    assert.equal(await attempt(), 429);
   } finally { offline.kill(); }
 });
 test('magic link cannot revive a disabled Kanboard account', async () => {
@@ -231,5 +241,143 @@ test('magic link cannot revive a disabled Kanboard account', async () => {
   store.close();
   const user = auth.getUserByKanboardId(3);
   const link = auth.createMagicLink(user.id, 'disabled-fixture', 1);
+  assert.equal((await request(`/auth/login?token=${link.token}`)).status, 401);
+});
+// ===== Review regressions (2026-12-05 owner review) =====
+const PRIVATE_PATHS = ['/data/board.db', '/data/board.db-wal', '/server.js', '/auth.js', '/api-guard.js', '/kanboard-login.js', '/.env', '/package.json', '/node_modules/better-sqlite3/package.json', '/login.html', '/admin.html'];
+async function appRpc(method, params = {}) {
+  const key = process.env.TEST_KANBOARD_KEY;
+  assert.ok(key, 'isolated Kanboard application token required');
+  const response = await fetch(kanboardUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Basic ${Buffer.from(`jsonrpc:${key}`).toString('base64')}` }, body: JSON.stringify({ jsonrpc: '2.0', method, params, id: 1 }) });
+  const data = await response.json();
+  assert.equal(response.status, 200, method);
+  assert.ok(!data.error, `${method}: ${JSON.stringify(data.error)}`);
+  return data.result;
+}
+function boardRpc(session, method, params = {}) {
+  return request('/api', { method: 'POST', headers: { Cookie: session, Origin: base, 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', method, params, id: 1 }) });
+}
+function setAllowedProjects(kanboardUserId, projects) {
+  const store = db();
+  store.prepare('UPDATE users SET allowed_projects = ? WHERE kanboard_user_id = ?').run(JSON.stringify(projects), kanboardUserId);
+  store.close();
+}
+test('private server files are never served; public assets and pages remain available', async () => {
+  const user = await login('fixture-user', 'SyntheticUserPass!42');
+  assert.equal(user.status, 302);
+  for (const target of PRIVATE_PATHS) {
+    const anonymous = await request(target);
+    assert.ok([401, 404].includes(anonymous.status), `${target} anonymous ${anonymous.status}`);
+    assert.doesNotMatch(await anonymous.text(), /^SQLite format 3/);
+    const signedIn = await request(target, { headers: { Cookie: cookie(user) } });
+    // /admin.html falls under the existing /admin guard (403 for non-admins); everything else is 404.
+    assert.ok([403, 404].includes(signedIn.status), `${target} signed-in ${signedIn.status}`);
+    assert.doesNotMatch(await signedIn.text(), /^SQLite format 3|FIXTURE_ONLY|fixture-only|require\(/);
+  }
+  for (const [target, type] of [['/style.css', /^text\/css/], ['/app.js', /^text\/javascript/], ['/sw.js', /^text\/javascript/], ['/icon-192.png', /^image\/png/], ['/logo.png', /^image\/svg/], ['/manifest.json', /^application\/json/], ['/config.js', /^text\/javascript/], ['/login', /^text\/html/]]) {
+    const response = await request(target);
+    assert.equal(response.status, 200, target);
+    assert.match(response.headers.get('content-type'), type, target);
+  }
+  assert.equal((await request('/')).status, 302);
+  const board = await request('/', { headers: { Cookie: cookie(user) } });
+  assert.equal(board.status, 200);
+  assert.match(await board.text(), /id="admin-link"/);
+  const admin = await login('admin', 'SyntheticAdminPass!42');
+  assert.equal((await request('/admin', { headers: { Cookie: cookie(admin) } })).status, 200);
+});
+test('current native membership and role gate an existing session while the stored allowlist is preserved', async () => {
+  const project = await appRpc('createProject', { name: 'Synthetic membership review' });
+  assert.ok(Number.isInteger(project));
+  try {
+    assert.equal(await appRpc('addProjectUser', { project_id: project, user_id: 2, role: 'project-viewer' }), true);
+    setAllowedProjects(2, [project, 8]);
+    const signedIn = await login('fixture-user', 'SyntheticUserPass!42');
+    assert.equal(signedIn.status, 302);
+    const session = cookie(signedIn);
+    const me = await (await request('/auth/me', { headers: { Cookie: session } })).json();
+    assert.deepEqual(me.allowed_projects, [project, 8], 'stored allowlist preserved');
+    assert.deepEqual(me.effective_projects, [project], 'effective list intersects native membership');
+    assert.deepEqual(await (await request('/allowed-projects', { headers: { Cookie: session } })).json(), { projectIds: [project] });
+    assert.deepEqual((await (await boardRpc(session, 'getAllProjects')).json()).result.map(p => Number(p.id)), [project]);
+    // Viewer: reads allowed, writes denied.
+    assert.equal((await boardRpc(session, 'getBoard', { project_id: project })).status, 200);
+    assert.equal((await boardRpc(session, 'getProjectUsers', { project_id: project })).status, 200);
+    assert.equal((await boardRpc(session, 'createTask', { project_id: project, title: 'Viewer must not create' })).status, 403);
+    // Member: normal writes on own tasks and comments.
+    assert.equal(await appRpc('changeProjectUserRole', { project_id: project, user_id: 2, role: 'project-member' }), true);
+    const created = await (await boardRpc(session, 'createTask', { project_id: project, title: 'Synthetic member task' })).json();
+    assert.ok(Number.isInteger(created.result) && created.result > 0, JSON.stringify(created));
+    const taskId = created.result;
+    assert.equal((await boardRpc(session, 'updateTask', { id: taskId, title: 'Synthetic member task edited' })).status, 200);
+    assert.equal((await boardRpc(session, 'createComment', { task_id: taskId, content: 'synthetic comment' })).status, 200);
+    assert.equal((await boardRpc(session, 'getAllComments', { task_id: taskId })).status, 200);
+    // Demoted back to viewer: existing task becomes read-only for this session.
+    assert.equal(await appRpc('changeProjectUserRole', { project_id: project, user_id: 2, role: 'project-viewer' }), true);
+    assert.equal((await boardRpc(session, 'updateTask', { id: taskId, title: 'Viewer edit' })).status, 403);
+    assert.equal((await boardRpc(session, 'removeTask', { task_id: taskId })).status, 403);
+    assert.equal((await boardRpc(session, 'getAllComments', { task_id: taskId })).status, 200);
+    assert.equal(await appRpc('changeProjectUserRole', { project_id: project, user_id: 2, role: 'project-member' }), true);
+    assert.equal((await boardRpc(session, 'removeTask', { task_id: taskId })).status, 200);
+    // Membership removed natively: the same session loses the project immediately.
+    assert.equal(await appRpc('removeProjectUser', { project_id: project, user_id: 2 }), true);
+    assert.equal((await boardRpc(session, 'getBoard', { project_id: project })).status, 403);
+    assert.deepEqual(await (await request('/allowed-projects', { headers: { Cookie: session } })).json(), { projectIds: [] });
+    const after = await (await request('/auth/me', { headers: { Cookie: session } })).json();
+    assert.deepEqual(after.allowed_projects, [project, 8]);
+    assert.deepEqual(after.effective_projects, []);
+    // Native member again, but the operator's local restriction still applies.
+    assert.equal(await appRpc('addProjectUser', { project_id: project, user_id: 2, role: 'project-member' }), true);
+    setAllowedProjects(2, [8]);
+    assert.equal((await boardRpc(session, 'getBoard', { project_id: project })).status, 403);
+    assert.equal((await boardRpc(session, 'createTask', { project_id: project, title: 'Locally restricted' })).status, 403);
+  } finally {
+    setAllowedProjects(2, [8]);
+    await appRpc('removeProject', { project_id: project });
+  }
+});
+test('native administrator demotion removes admin and project bypass for an existing session', async () => {
+  const project = await appRpc('createProject', { name: 'Synthetic admin review' });
+  assert.ok(Number.isInteger(project));
+  try {
+    setAllowedProjects(1, [project]);
+    const admin = await login('admin', 'SyntheticAdminPass!42');
+    assert.equal(admin.status, 302);
+    const session = cookie(admin);
+    assert.equal((await request('/admin', { headers: { Cookie: session } })).status, 200);
+    assert.equal((await boardRpc(session, 'getBoard', { project_id: project })).status, 200, 'native administrator opens an allowlisted project without explicit membership');
+    assert.equal(await appRpc('updateUser', { id: 1, role: 'app-user' }), true);
+    try {
+      assert.equal((await request('/admin', { headers: { Cookie: session } })).status, 403);
+      assert.equal((await (await request('/auth/me', { headers: { Cookie: session } })).json()).role, 'user');
+      assert.equal((await boardRpc(session, 'getBoard', { project_id: project })).status, 403);
+      assert.deepEqual(await (await request('/allowed-projects', { headers: { Cookie: session } })).json(), { projectIds: [] });
+    } finally {
+      assert.equal(await appRpc('updateUser', { id: 1, role: 'app-admin' }), true);
+    }
+    assert.equal((await request('/admin', { headers: { Cookie: session } })).status, 200);
+  } finally {
+    setAllowedProjects(1, [1]);
+    await appRpc('removeProject', { project_id: project });
+  }
+});
+test('concurrent invalid submissions never lose a failure increment', async () => {
+  const attempt = () => login('concurrent-nonexistent-fixture', 'invalid-synthetic-password').then(r => r.status);
+  const statuses = await Promise.all(Array.from({ length: 6 }, attempt));
+  // 401 = verified invalid, 429 = throttled, 503 = backend could not verify (fail closed).
+  assert.ok(statuses.every(status => [401, 429, 503].includes(status)), JSON.stringify(statuses));
+  assert.equal(await attempt(), 429);
+  assert.equal((await login('fixture-user', 'SyntheticUserPass!42')).status, 302, 'other accounts unaffected');
+});
+test('one magic link yields exactly one session under concurrent use', async () => {
+  const auth = require(path.join(dir, 'auth.js'));
+  auth.init();
+  const link = auth.createMagicLink(1, 'concurrency-fixture', 1);
+  const responses = await Promise.all(Array.from({ length: 8 }, () => request(`/auth/login?token=${link.token}`)));
+  const successes = responses.filter(r => r.status === 302);
+  assert.equal(successes.length, 1, JSON.stringify(responses.map(r => r.status)));
+  assert.ok(responses.filter(r => r.status === 401).length === 7);
+  assert.equal((await request('/auth/me', { headers: { Cookie: cookie(successes[0]) } })).status, 200);
+  assert.equal(auth.validateMagicLink(link.token), null);
   assert.equal((await request(`/auth/login?token=${link.token}`)).status, 401);
 });
