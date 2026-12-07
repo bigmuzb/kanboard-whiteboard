@@ -2,7 +2,7 @@
 // Caches shell + static assets for offline/fast loading
 // API calls always go to network (fresh data)
 
-const CACHE_NAME = 'kanboard-whiteboard-v3-public-demo';
+const CACHE_NAME = 'kanboard-whiteboard-v4-coretender-brand';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
@@ -10,6 +10,8 @@ const SHELL_ASSETS = [
   '/config.js',
   '/style.css',
   '/logo.png',
+  '/logo.svg',
+  '/logo-light.svg',
   '/icon-192.png',
   '/icon-512.png',
   '/manifest.json',

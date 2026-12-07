@@ -1055,6 +1055,8 @@ function updateIdentityLabel() {
   if (!label) return;
   const name = getCurrentUserName();
   label.textContent = name ? name.split(' ')[0] : '';
+  const chip = document.getElementById('identity-chip');
+  if (chip) chip.title = name ? 'Signed in as ' + name : 'Signed in';
 }
 
 function checkIdentity() {
@@ -1067,6 +1069,7 @@ function checkIdentity() {
       updateIdentityLabel();
       renderFilterBar();
     }
+    updateIdentityLabel();
     closeIdentityModal();
     return;
   }
@@ -1080,7 +1083,15 @@ function showIdentityModal() {
   const modal = document.getElementById('identity-modal');
   const options = document.getElementById('identity-options');
   if (!modal || !options) return;
+  // Signed-in users are identified by their login; there is nothing to pick.
+  if (state.authUser?.kanboard_user_id) return;
   const currentId = getCurrentUserId();
+  if (state.users.length === 0) {
+    options.innerHTML = '<p class="text-kw-dim text-sm">No people are assigned to this project in Kanboard yet.</p>';
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+    return;
+  }
   options.innerHTML = state.users.map(u => `
     <button onclick="selectIdentity(${u.id})"
       class="w-full text-left px-4 py-3 rounded-lg border transition-colors
@@ -1144,6 +1155,8 @@ function setTheme(theme) {
 
 function applyTheme(theme) {
   const t = THEMES[theme] || THEMES.dark;
+  const logo = document.getElementById('brand-logo');
+  if (logo) logo.src = theme === 'light' ? 'logo-light.svg' : 'logo.svg';
   // Update Tailwind CSS custom properties via style tag
   let styleEl = document.getElementById('kw-theme-vars');
   if (!styleEl) {
@@ -1274,6 +1287,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && state.panelOpen) {
     closeTaskPanel();
   }
+  if (e.key === 'Escape') closeIdentityModal();
 });
 
 // Back button handling — close overlays instead of navigating away

@@ -12,7 +12,7 @@ let browser, child, dir, base;
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 before(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kw-browser-test-'));
-  for (const name of ['server.js', 'auth.js', 'kanboard-login.js', 'api-guard.js', 'index.html', 'login.html', 'admin.html', 'app.js', 'style.css', 'logo.png', 'icon-192.png', 'icon-512.png', 'sw.js'])
+  for (const name of ['server.js', 'auth.js', 'kanboard-login.js', 'api-guard.js', 'index.html', 'login.html', 'admin.html', 'app.js', 'style.css', 'logo.png', 'logo.svg', 'logo-light.svg', 'icon-192.png', 'icon-512.png', 'sw.js'])
     fs.copyFileSync(path.join(root, name), path.join(dir, name));
   fs.symlinkSync(path.join(root, 'node_modules'), path.join(dir, 'node_modules'), 'dir');
   const listener = net.createServer();
@@ -51,6 +51,10 @@ test('fresh browser signs in with native password, sees admin, logs out and logs
     await page.locator('#admin-link').waitFor({ state: 'visible' });
     await page.locator('#board').waitFor({ state: 'visible' });
     assert.equal(await page.getByRole('link', { name: 'Admin' }).isVisible(), true);
+    // The signed-in name is a label, not a doorway to an empty "Who are you?" picker.
+    await page.locator('#identity-chip').click();
+    assert.equal(await page.locator('#identity-modal').isVisible(), false);
+    assert.equal(await page.locator('#identity-chip').getAttribute('title'), 'Signed in as Admin');
     await page.getByRole('link', { name: 'Admin' }).click();
     await page.waitForURL(base + '/admin');
     assert.equal(await page.getByRole('heading', { name: 'Board Admin' }).isVisible(), true);

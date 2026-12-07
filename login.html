@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Board — Login</title>
-  <link rel="icon" type="image/png" href="logo.png">
-  <link rel="manifest" href="/manifest.json?v=20260505-notool-brand">
+  <link rel="icon" type="image/png" href="icon-192.png">
+  <link rel="manifest" href="/manifest.json?v=20261207-coretender-brand">
   <link rel="apple-touch-icon" href="/icon-180.png">
   <meta name="theme-color" content="#06090e">
   <script src="https://cdn.tailwindcss.com"></script>
@@ -20,7 +20,7 @@
 </head>
 <body class="min-h-screen flex items-center justify-center px-4">
   <div class="text-center max-w-md mx-auto">
-    <img src="logo.png" alt="" id="brand-logo" class="h-16 mx-auto mb-8 logo-pulse">
+    <img src="logo.svg" alt="" id="brand-logo" class="h-16 mx-auto mb-8 logo-pulse">
     <h1 class="text-2xl font-bold text-white mb-2" id="brand-title"></h1>
     <p class="text-slate-400 mb-8">Sign in with your Kanboard username and password.</p>
     <form method="post" action="/auth/password" class="bg-slate-900/50 border border-slate-700 rounded-xl p-6 text-left space-y-4">
@@ -34,7 +34,7 @@
     <p class="text-slate-400 text-sm mt-4">Have a magic link? It still works; open the link provided by your admin.</p>
     <p class="text-slate-600 text-xs mt-8" id="brand-footer"></p>
   </div>
-  <script src="config.js?v=20260505-notool-brand"></script>
+  <script src="config.js?v=20261207-coretender-brand"></script>
   <script>
     document.title = CONFIG.BRAND_NAME + ' Board — Login';
     document.getElementById('brand-logo').alt = CONFIG.BRAND_NAME;
