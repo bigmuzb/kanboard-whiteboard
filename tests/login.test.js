@@ -165,6 +165,22 @@ test('logout revokes session and password relogin works', async () => {
   assert.equal((await request('/auth/me', { headers: { Cookie: firstCookie } })).status, 401);
   assert.equal((await login('fixture-user', 'SyntheticUserPass!42')).status, 302);
 });
+test('an unparseable request target returns 400 and the server keeps running', async () => {
+  for (const target of ['//', '///', '//:x']) {
+    const reply = await new Promise((resolve, reject) => {
+      const socket = net.connect(Number(new URL(base).port), '127.0.0.1');
+      let data = '';
+      socket.on('data', chunk => { data += chunk; });
+      socket.on('end', () => resolve(data));
+      socket.on('error', reject);
+      socket.write(`GET ${target} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n`);
+    });
+    assert.match(reply, /^HTTP\/1\.1 400 /, `target ${target}`);
+  }
+  await sleep(100);
+  assert.equal(child.exitCode, null);
+  assert.equal((await request('/health')).status, 200);
+});
 test('hostile, empty, oversized, forged privilege and cross-origin submissions fail safely', async () => {
   assert.equal((await login('', '')).status, 400);
   assert.equal((await login('fixture-user', 'SyntheticUserPass!42', { origin: 'https://attacker.invalid' })).status, 403);

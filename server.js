@@ -115,7 +115,15 @@ function secureRequest(req) {
 
 // ===== Server =====
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, `http://localhost:${PORT}`);
+  // A request target such as "//" is not a valid URL. Reject it instead of
+  // letting the throw kill the process (which would also reset the login throttle).
+  let url;
+  try {
+    url = new URL(req.url, `http://localhost:${PORT}`);
+  } catch {
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+    return res.end('Bad request');
+  }
   const pathname = url.pathname;
 
   // CORS preflight
