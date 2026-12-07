@@ -57,6 +57,9 @@ function init() {
       user_agent TEXT
     )
   `);
+  if (!db.prepare('PRAGMA table_info(sessions)').all().some(column => column.name === 'native_role')) {
+    db.exec('ALTER TABLE sessions ADD COLUMN native_role TEXT');
+  }
 
   // Activity log
   db.exec(`
@@ -103,15 +106,21 @@ function validateMagicLink(token) {
     SELECT ml.*, u.kanboard_user_id, u.name, u.role, u.allowed_projects, u.is_active
     FROM magic_links ml
     JOIN users u ON u.id = ml.user_id
-    WHERE ml.token = ? AND ml.used_at IS NULL AND ml.expires_at > datetime('now')
+    WHERE ml.token = ? AND ml.used_at IS NULL AND datetime(ml.expires_at) > datetime('now')
     AND u.is_active = 1
   `).get(token);
 
   return link || null;
 }
 
+// Atomically claim a still-valid link. Exactly one caller observes true, so
+// concurrent requests for the same token cannot each create a session.
 function consumeMagicLink(token) {
-  db.prepare('UPDATE magic_links SET used_at = datetime(\'now\') WHERE token = ?').run(token);
+  const result = db.prepare(`
+    UPDATE magic_links SET used_at = datetime('now')
+    WHERE token = ? AND used_at IS NULL AND datetime(expires_at) > datetime('now')
+  `).run(token);
+  return result.changes === 1;
 }
 
 function revokeMagicLink(linkId) {
@@ -119,13 +128,13 @@ function revokeMagicLink(linkId) {
 }
 
 // ===== SESSIONS =====
-function createSession(userId, userAgent, expiryDays = 30) {
+function createSession(userId, userAgent, expiryDays = 30, nativeRole = null) {
   const token = crypto.randomBytes(32).toString('hex');
   const expiresAt = new Date(Date.now() + expiryDays * 24 * 60 * 60 * 1000).toISOString();
 
   db.prepare(
-    'INSERT INTO sessions (token, user_id, expires_at, user_agent) VALUES (?, ?, ?, ?)'
-  ).run(token, userId, expiresAt, userAgent || null);
+    'INSERT INTO sessions (token, user_id, expires_at, user_agent, native_role) VALUES (?, ?, ?, ?, ?)'
+  ).run(token, userId, expiresAt, userAgent || null, nativeRole);
 
   // Update user last_active
   db.prepare('UPDATE users SET last_active = datetime(\'now\') WHERE id = ?').run(userId);
@@ -138,10 +147,12 @@ function validateSession(token) {
   if (!token) return null;
 
   const session = db.prepare(`
-    SELECT s.*, u.kanboard_user_id, u.name, u.role, u.allowed_projects, u.is_active
+    SELECT s.*, u.kanboard_user_id, u.name,
+      CASE WHEN s.native_role IS NOT NULL AND s.native_role != 'app-admin' THEN 'user' ELSE u.role END AS role,
+      u.allowed_projects, u.is_active
     FROM sessions s
     JOIN users u ON u.id = s.user_id
-    WHERE s.token = ? AND s.expires_at > datetime('now') AND u.is_active = 1
+    WHERE s.token = ? AND datetime(s.expires_at) > datetime('now') AND u.is_active = 1
   `).get(token);
 
   if (session) {
@@ -168,6 +179,20 @@ function getUser(id) {
 
 function getUserByKanboardId(kanboardId) {
   return db.prepare('SELECT * FROM users WHERE kanboard_user_id = ?').get(kanboardId);
+}
+
+// Preserve existing whiteboard names, role grants and project restrictions.
+// New users receive only projects reported by their own Kanboard user API.
+function resolvePasswordUser(nativeUser, projectIds) {
+  const existing = getUserByKanboardId(nativeUser.id);
+  if (existing) {
+    if (!existing.is_active) return null;
+    return { ...existing, role: existing.role === 'admin' && nativeUser.role === 'app-admin' ? 'admin' : 'user' };
+  }
+  const role = nativeUser.role === 'app-admin' ? 'admin' : 'user';
+  const result = db.prepare('INSERT INTO users (kanboard_user_id, name, role, allowed_projects) VALUES (?, ?, ?, ?)')
+    .run(nativeUser.id, nativeUser.name || nativeUser.username, role, JSON.stringify(projectIds));
+  return getUser(result.lastInsertRowid);
 }
 
 function createUser(kanboardUserId, name, role, allowedProjects) {
@@ -269,12 +294,12 @@ function parseCookies(cookieHeader) {
   return cookies;
 }
 
-function sessionCookie(token, maxAgeDays = 30) {
-  return `kw_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeDays * 86400}`;
+function sessionCookie(token, maxAgeDays = 30, secure = false) {
+  return `kw_session=${token}; Path=/; HttpOnly; SameSite=Lax${maxAgeDays ? `; Max-Age=${maxAgeDays * 86400}` : ''}${secure ? '; Secure' : ''}`;
 }
 
-function clearSessionCookie() {
-  return 'kw_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0';
+function clearSessionCookie(secure = false) {
+  return `kw_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure ? '; Secure' : ''}`;
 }
 
 module.exports = {
@@ -289,6 +314,7 @@ module.exports = {
   getUsers,
   getUser,
   getUserByKanboardId,
+  resolvePasswordUser,
   createUser,
   updateUser,
   getMagicLinks,

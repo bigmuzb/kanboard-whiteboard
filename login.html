@@ -22,13 +22,16 @@
   <div class="text-center max-w-md mx-auto">
     <img src="logo.png" alt="" id="brand-logo" class="h-16 mx-auto mb-8 logo-pulse">
     <h1 class="text-2xl font-bold text-white mb-2" id="brand-title"></h1>
-    <p class="text-slate-400 mb-8">Ask your admin for a login link to get started.</p>
-    <div class="bg-slate-900/50 border border-slate-700 rounded-xl p-6">
-      <p class="text-slate-500 text-sm">
-        Your admin will send you a magic link via text or email.<br>
-        Just tap the link and you're in — no password needed.
-      </p>
-    </div>
+    <p class="text-slate-400 mb-8">Sign in with your Kanboard username and password.</p>
+    <form method="post" action="/auth/password" class="bg-slate-900/50 border border-slate-700 rounded-xl p-6 text-left space-y-4">
+      <div><label for="username" class="block text-sm text-white mb-1">Username</label>
+        <input id="username" name="username" autocomplete="username" required maxlength="128" class="w-full rounded bg-slate-800 border border-slate-600 p-2 text-white"></div>
+      <div><label for="password" class="block text-sm text-white mb-1">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required class="w-full rounded bg-slate-800 border border-slate-600 p-2 text-white"></div>
+      <label class="flex items-center gap-2 text-slate-300 text-sm"><input type="checkbox" name="remember"> Remember me for 30 days</label>
+      <button class="w-full bg-blue-600 hover:bg-blue-500 text-white rounded p-2" type="submit">Sign in</button>
+    </form>
+    <p class="text-slate-400 text-sm mt-4">Have a magic link? It still works; open the link provided by your admin.</p>
     <p class="text-slate-600 text-xs mt-8" id="brand-footer"></p>
   </div>
   <script src="config.js?v=20260505-notool-brand"></script>
