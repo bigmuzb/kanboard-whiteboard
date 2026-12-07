@@ -8,7 +8,7 @@ RUN npm ci --omit=dev
 
 # Copy application source
 COPY server.js auth.js kanboard-login.js api-guard.js app.js index.html login.html admin.html style.css sw.js manifest.json ./
-COPY logo.png icon-192.png icon-512.png icon-180.png icon-maskable-512.png ./
+COPY logo.png logo.svg logo-light.svg icon-192.png icon-512.png icon-180.png icon-maskable-512.png ./
 COPY scripts ./scripts
 COPY demo ./demo
 

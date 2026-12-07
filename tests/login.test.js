@@ -31,7 +31,7 @@ async function waitUntilReady() {
 }
 before(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kw-login-test-'));
-  for (const file of ['server.js', 'auth.js', 'kanboard-login.js', 'api-guard.js', 'login.html', 'index.html', 'app.js', 'admin.html', 'style.css', 'sw.js', 'logo.png', 'icon-192.png']) fs.copyFileSync(file === 'auth.js' && process.env.TEST_AUTH_SOURCE ? process.env.TEST_AUTH_SOURCE : path.join(root, file), path.join(dir, file));
+  for (const file of ['server.js', 'auth.js', 'kanboard-login.js', 'api-guard.js', 'login.html', 'index.html', 'app.js', 'admin.html', 'style.css', 'sw.js', 'logo.png', 'logo.svg', 'logo-light.svg', 'icon-192.png']) fs.copyFileSync(file === 'auth.js' && process.env.TEST_AUTH_SOURCE ? process.env.TEST_AUTH_SOURCE : path.join(root, file), path.join(dir, file));
   fs.symlinkSync(path.join(root, 'node_modules'), path.join(dir, 'node_modules'), 'dir');
   // Synthetic private files that a deployment directory may contain.
   fs.writeFileSync(path.join(dir, '.env'), 'FIXTURE_ONLY=synthetic\n');
@@ -290,7 +290,7 @@ test('private server files are never served; public assets and pages remain avai
     assert.ok([403, 404].includes(signedIn.status), `${target} signed-in ${signedIn.status}`);
     assert.doesNotMatch(await signedIn.text(), /^SQLite format 3|FIXTURE_ONLY|fixture-only|require\(/);
   }
-  for (const [target, type] of [['/style.css', /^text\/css/], ['/app.js', /^text\/javascript/], ['/sw.js', /^text\/javascript/], ['/icon-192.png', /^image\/png/], ['/logo.png', /^image\/svg/], ['/manifest.json', /^application\/json/], ['/config.js', /^text\/javascript/], ['/login', /^text\/html/]]) {
+  for (const [target, type] of [['/style.css', /^text\/css/], ['/app.js', /^text\/javascript/], ['/sw.js', /^text\/javascript/], ['/icon-192.png', /^image\/png/], ['/logo.png', /^image\/png/], ['/logo.svg', /^image\/svg/], ['/logo-light.svg', /^image\/svg/], ['/manifest.json', /^application\/json/], ['/config.js', /^text\/javascript/], ['/login', /^text\/html/]]) {
     const response = await request(target);
     assert.equal(response.status, 200, target);
     assert.match(response.headers.get('content-type'), type, target);

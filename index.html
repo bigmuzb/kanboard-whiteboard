@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Board</title>
-  <link rel="icon" type="image/png" href="logo.svg">
-  <link rel="manifest" href="/manifest.json?v=20260505-notool-brand">
+  <link rel="icon" type="image/png" href="icon-192.png">
+  <link rel="manifest" href="/manifest.json?v=20261207-coretender-brand">
   <link rel="apple-touch-icon" href="/icon-180.png">
   <meta name="theme-color" content="#1a1a22">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -48,15 +48,15 @@
         <div id="project-tabs" class="flex gap-2 flex-wrap"></div>
         <div class="h-5 w-px bg-kw-border/50 hidden sm:block"></div>
         <div id="filter-bar" class="flex gap-1.5 items-center flex-wrap"></div>
-        <a id="admin-link" href="/admin" hidden class="text-sm text-kw-muted hover:text-kw-text">Admin</a>
+        <a id="admin-link" href="/admin" hidden class="text-sm text-kw-muted hover:text-kw-text">Admin panel</a>
         <form method="post" action="/auth/logout"><button type="submit" class="text-sm text-kw-muted hover:text-kw-text">Log out</button></form>
         <button id="theme-toggle" onclick="toggleTheme()" class="text-kw-dim hover:text-kw-muted transition-colors p-1.5 rounded" title="Toggle light/dark mode">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
         </button>
-        <button onclick="openIdentityModal()" class="flex items-center gap-1 text-kw-dim hover:text-kw-muted transition-colors p-1 rounded" title="Change identity">
+        <span id="identity-chip" class="flex items-center gap-1 text-kw-dim p-1" title="Signed in">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
           <span id="identity-label" class="text-xs hidden sm:inline"></span>
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.066 2.573c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.573 1.066c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.066-2.573c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-        </button>
+        </span>
       </div>
     </div>
   </header>
@@ -94,15 +94,16 @@
   </div>
 
   <!-- Identity Modal -->
-  <div id="identity-modal" class="fixed inset-0 bg-black/60 z-[60] hidden items-center justify-center" onclick="if(getCurrentUserId()) closeIdentityModal()">
+  <div id="identity-modal" class="fixed inset-0 bg-black/60 z-[60] hidden items-center justify-center" onclick="closeIdentityModal()">
     <div class="bg-kw-header border border-kw-border rounded-xl p-6 w-full max-w-sm mx-4 shadow-2xl" onclick="event.stopPropagation()">
       <h2 class="text-lg font-semibold mb-1">Who are you?</h2>
       <p class="text-kw-dim text-sm mb-4">Select your name to personalize the board</p>
       <div id="identity-options" class="space-y-2"></div>
+      <button type="button" onclick="closeIdentityModal()" class="mt-4 w-full text-sm text-kw-dim hover:text-kw-text">Close</button>
     </div>
   </div>
 
-  <script src="config.js?v=20260505-notool-brand"></script>
+  <script src="config.js?v=20261207-coretender-brand"></script>
   <script>
     document.title = CONFIG.BRAND_NAME + ' Board';
     document.getElementById('brand-name').textContent = CONFIG.BRAND_NAME;
@@ -113,7 +114,7 @@
   <script>
     // Register service worker for PWA
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js?v=20260505-notool-brand').catch(err => {
+      navigator.serviceWorker.register('/sw.js?v=20261207-coretender-brand').catch(err => {
         console.warn('SW registration failed:', err);
       });
     }

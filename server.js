@@ -78,7 +78,7 @@ function injectAnalytics(html) {
 // ===== Public asset policy =====
 // Only these files are ever read from disk and served. Everything else on disk
 // (data/, backend modules, package files, env, node_modules) is private.
-const PUBLIC_ASSETS = new Set(['/style.css', '/app.js', '/sw.js', '/logo.png',
+const PUBLIC_ASSETS = new Set(['/style.css', '/app.js', '/sw.js', '/logo.png', '/logo.svg', '/logo-light.svg',
   '/icon-180.png', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png']);
 
 // ===== Init =====
@@ -194,16 +194,8 @@ const server = http.createServer(async (req, res) => {
     return servePublicAsset(res, pathname);
   }
 
-  // NOTOOL logo (dark-mode: 'no' white, 'tool' coral)
-  if (pathname === '/logo.svg' || pathname === '/logo.png') {
-    const svg = `<svg id="Layer_1" xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="0 0 960 560" width="120" height="70"><style>.nt0{fill:#c3402f}.nt1{fill:#ffffff}</style><path class="nt1" d="M163.7,296.9v75.6h-37.2v-135.5h37.2v15.1c11.2-11.6,23.9-17.4,38-17.4s25.8,5,35.3,15.1c9.5,10.1,14.3,23.5,14.3,40.3v82.4h-37.2v-76.6c0-20.8-7.5-31.2-22.6-31.2s-13.9,2.7-19.5,8.2c-5.5,5.5-8.3,13.5-8.3,24.1Z"/><path class="nt1" d="M403.6,304.7c0,19.6-6.7,36.2-20.1,49.6-13.4,13.4-30.2,20.1-50.5,20.1s-37.1-6.7-50.5-20.1c-13.4-13.4-20.1-30-20.1-49.6s6.7-36.2,20.1-49.7c13.4-13.5,30.2-20.3,50.5-20.3s37.1,6.8,50.5,20.3c13.4,13.5,20.1,30.1,20.1,49.7ZM299.9,304.7c0,11.1,3.1,20.1,9.3,27.1,6.2,7,14.1,10.5,23.8,10.5s17.6-3.5,23.8-10.5c6.2-7,9.3-16,9.3-27.1s-3.1-20.2-9.3-27.2c-6.2-7.1-14.1-10.6-23.8-10.6s-17.6,3.5-23.8,10.6c-6.2,7.1-9.3,16.1-9.3,27.2Z"/><path class="nt0" d="M455.7,264.1v60.7c0,5.2,1.3,9.3,4,12.2,2.6,2.9,5.8,4.4,9.4,4.4,6.9,0,12.8-3.2,17.6-9.6l13.9,26.4c-11.6,10.7-23.8,16.1-36.6,16.1s-23.7-4.3-32.5-12.8c-8.8-8.6-13.3-20.2-13.3-35v-62.5h-15.6v-27.2h15.6v-40.6h37.5v40.6h32.2v27.2h-32.2Z"/><path class="nt0" d="M637.5,304.7c0,19.6-6.7,36.2-20.1,49.6-13.4,13.4-30.2,20.1-50.5,20.1s-37.1-6.7-50.5-20.1c-13.4-13.4-20.1-30-20.1-49.6s6.7-36.2,20.1-49.7c13.4-13.5,30.2-20.3,50.5-20.3s37.1,6.8,50.5,20.3c13.4,13.5,20.1,30.1,20.1,49.7ZM533.8,304.7c0,11.1,3.1,20.1,9.3,27.1,6.2,7,14.1,10.5,23.8,10.5s17.6-3.5,23.8-10.5c6.2-7,9.3-16,9.3-27.1s-3.1-20.2-9.3-27.2-14.1-10.6-23.8-10.6-17.6,3.5-23.8,10.6-9.3,16.1-9.3,27.2Z"/><path class="nt0" d="M786.1,304.7c0,19.6-6.7,36.2-20.1,49.6-13.4,13.4-30.2,20.1-50.5,20.1s-37.1-6.7-50.5-20.1c-13.4-13.4-20.1-30-20.1-49.6s6.7-36.2,20.1-49.7c13.4-13.5,30.2-20.3,50.5-20.3s37.1,6.8,50.5,20.3c13.4,13.5,20.1,30.1,20.1,49.7ZM682.4,304.7c0,11.1,3.1,20.1,9.3,27.1,6.2,7,14.1,10.5,23.8,10.5s17.6-3.5,23.8-10.5c6.2-7,9.3-16,9.3-27.1s-3.1-20.2-9.3-27.2-14.1-10.6-23.8-10.6-17.6,3.5-23.8,10.6-9.3,16.1-9.3,27.2Z"/><path class="nt0" d="M833.5,372.4h-37.2v-186.9h37.2v186.9Z"/></svg>`;
-    res.writeHead(200, { 'Content-Type': 'image/svg+xml' });
-    res.end(svg);
-    return;
-  }
-
-  // PWA icons (public)
-  if (/^\/icon.*\.png$/.test(pathname)) {
+  // Logo and PWA icons (public)
+  if (/^\/(icon.*\.png|logo(-light)?\.svg|logo\.png)$/.test(pathname)) {
     return servePublicAsset(res, pathname);
   }
 

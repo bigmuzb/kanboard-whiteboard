@@ -28,7 +28,7 @@ services:
       - "127.0.0.1:${DEMO_PORT:-3000}:3000"
     environment:
       - PORT=3000
-      - BRAND_NAME=NOTOOL Whiteboard Demo
+      - BRAND_NAME=CoreTender Whiteboard Demo
       - KANBOARD_URL=http://kanboard:80/jsonrpc.php
       - KANBOARD_USER=jsonrpc
       - KANBOARD_KEY=demo-jsonrpc-token

@@ -2,7 +2,7 @@
 
 A clean, minimal task board for [Kanboard](https://kanboard.org/). It wraps Kanboard in a simpler, prettier whiteboard-style interface for day-to-day task handling on any device.
 
-Built for my own business ([notool.au](https://notool.au)). Shared because it solved a real problem and might solve yours too.
+Built for my own business ([CoreTender.ai](https://coretender.ai)). Shared because it solved a real problem and might solve yours too.
 
 ## What It Does
 
@@ -59,14 +59,14 @@ Task details and comments:
 
 A reusable fake-data demo pack is included for screenshots and local evaluation. The demo source is part of this repo: `demo/sample-data.json`, `scripts/seed-demo.js`, and `docker-compose.demo.yml`.
 
-Hosted demo: https://whiteboard-demo.notool.au
+The hosted demo is offline for now; run the demo locally with the commands below.
 
 ```bash
 docker compose -f docker-compose.demo.yml up -d --build
 docker compose -f docker-compose.demo.yml logs demo-seed
 ```
 
-See [docs/DEMO.md](docs/DEMO.md) for reset instructions, sample data notes, and public-sandbox guidance. The hosted demo uses fake data, allows basic card movement, blocks admin/destructive actions, and resets regularly.
+See [docs/DEMO.md](docs/DEMO.md) for reset instructions, sample data notes, and public-sandbox guidance. A hosted demo uses fake data, allows basic card movement, blocks admin/destructive actions, and resets regularly.
 
 ## Configuration
 

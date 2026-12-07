@@ -4,14 +4,18 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Board Admin</title>
+  <link rel="icon" type="image/png" href="icon-192.png">
   <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen">
   <div class="max-w-7xl mx-auto p-6">
     <div class="flex items-center justify-between mb-6">
-      <div>
+      <div class="flex items-center gap-4">
+        <img src="logo.svg" alt="CoreTender" class="h-10 w-auto">
+        <div>
         <h1 class="text-3xl font-bold" id="admin-title">Board Admin</h1>
         <p class="text-slate-400">Users, magic links, sessions, and activity</p>
+        </div>
       </div>
       <a href="/" class="px-4 py-2 rounded bg-slate-800 hover:bg-slate-700">Back to board</a>
     </div>
@@ -158,7 +162,7 @@
 
     Promise.all([loadUsers(), loadLinks(), loadSessions(), loadActivity()]);
   </script>
-  <script src="config.js?v=20260505-notool-brand"></script>
+  <script src="config.js?v=20261207-coretender-brand"></script>
   <script>
     document.title = CONFIG.BRAND_NAME + ' Board Admin';
     document.getElementById('admin-title').textContent = CONFIG.BRAND_NAME + ' Board Admin';
